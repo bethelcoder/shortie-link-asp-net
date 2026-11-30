@@ -268,7 +268,11 @@ public class UrlsController : ControllerBase
 
     private string ToPublicShortLink(ShortUrl shortUrl)
     {
-        var baseUrl = _configuration["App:BaseUrl"]?.TrimEnd('/') ?? "http://localhost:5000";
+        var configured = _configuration["App:BaseUrl"]?.TrimEnd('/');
+        var baseUrl = !string.IsNullOrWhiteSpace(configured)
+            ? configured
+            : $"{Request.Scheme}://{Request.Host}";
+
         if (!baseUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && 
             !baseUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
         {

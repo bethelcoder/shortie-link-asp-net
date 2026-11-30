@@ -25,7 +25,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<ShortUrl>()
             .HasIndex(x => x.CustomAlias)
             .IsUnique()
-            .HasFilter("[CustomAlias] IS NOT NULL");
+            .HasFilter("\"CustomAlias\" IS NOT NULL");
 
         builder.Entity<ShortUrl>()
             .HasOne(x => x.CreatedByUser)
