@@ -9,7 +9,16 @@ const INITIAL_FORM = {
 };
 
 const formatError = (err, defaultMsg) => {
-  const responseData = err.response?.data;
+  if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
+    return 'The server took too long to respond. It may be waking up from free-tier sleep — please retry in a few seconds.';
+  }
+  if (!err.response) {
+    if (err.message === 'Network Error') {
+      return 'Could not connect to API server. If on Render free tier, the server is waking up (takes ~30s) — please try again.';
+    }
+    return err.message || defaultMsg;
+  }
+  const responseData = err.response.data;
   if (!responseData) return defaultMsg;
   if (responseData.errors) {
     if (Array.isArray(responseData.errors)) {
@@ -34,22 +43,42 @@ function App() {
   const [qrModalUrl, setQrModalUrl] = useState(null);
   const [qrCodeName, setQrCodeName] = useState('qrcode.png');
 
+  // Loading states for improved UX
+  const [isAuthLoading, setIsAuthLoading] = useState(false);
+  const [isLoadingUrls, setIsLoadingUrls] = useState(false);
+  const [isCreatingUrl, setIsCreatingUrl] = useState(false);
+
   const isAuthenticated = useMemo(() => Boolean(token), [token]);
 
   const loadUrls = async () => {
+    setIsLoadingUrls(true);
     try {
       const { data } = await api.get('/urls');
       setUrls(data);
     } catch (err) {
       setError(formatError(err, 'Failed to load URLs'));
+    } finally {
+      setIsLoadingUrls(false);
     }
   };
 
+  // Listen for auth-expired events dispatched by the response interceptor
+  useEffect(() => {
+    const handleAuthExpired = (e) => {
+      setToken('');
+      setUrls([]);
+      setAnalytics(null);
+      setError(e.detail || 'Your session expired. Please log in again.');
+      setMode('login');
+    };
+
+    window.addEventListener('shortie:auth-expired', handleAuthExpired);
+    return () => window.removeEventListener('shortie:auth-expired', handleAuthExpired);
+  }, []);
+
   useEffect(() => {
     if (isAuthenticated) {
-      api.get('/urls')
-        .then(({ data }) => setUrls(data))
-        .catch((err) => setError(formatError(err, 'Failed to load URLs')));
+      loadUrls();
     }
   }, [isAuthenticated]);
 
@@ -57,6 +86,7 @@ function App() {
     e.preventDefault();
     setError('');
     setMessage('');
+    setIsAuthLoading(true);
 
     const endpoint = mode === 'login' ? '/auth/login' : '/auth/register';
     const payload =
@@ -72,6 +102,8 @@ function App() {
       setAuthForm({ fullName: '', email: '', password: '' });
     } catch (err) {
       setError(formatError(err, 'Authentication failed'));
+    } finally {
+      setIsAuthLoading(false);
     }
   };
 
@@ -79,6 +111,7 @@ function App() {
     e.preventDefault();
     setError('');
     setMessage('');
+    setIsCreatingUrl(true);
 
     try {
       const payload = {
@@ -93,6 +126,8 @@ function App() {
       await loadUrls();
     } catch (err) {
       setError(formatError(err, 'Failed to create short URL'));
+    } finally {
+      setIsCreatingUrl(false);
     }
   };
 
@@ -101,6 +136,7 @@ function App() {
       await api.delete(`/urls/${id}`);
       setUrls((previous) => previous.filter((url) => url.id !== id));
       setAnalytics(null);
+      setMessage('URL deleted.');
     } catch (err) {
       setError(formatError(err, 'Failed to delete URL'));
     }
@@ -165,9 +201,14 @@ function App() {
     setAnalytics(null);
     if (qrModalUrl) {
       URL.revokeObjectURL(qrModalUrl);
-      setQrModalUrl(null);
     }
+    setQrModalUrl(null);
     setMessage('Logged out.');
+  };
+
+  const fillCredentials = (email, password) => {
+    setAuthForm((prev) => ({ ...prev, email, password }));
+    setError('');
   };
 
   return (
@@ -180,8 +221,8 @@ function App() {
       {!isAuthenticated ? (
         <section className="panel">
           <div className="switcher">
-            <button className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>Login</button>
-            <button className={mode === 'register' ? 'active' : ''} onClick={() => setMode('register')}>Register</button>
+            <button className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setError(''); }}>Login</button>
+            <button className={mode === 'register' ? 'active' : ''} onClick={() => { setMode('register'); setError(''); }}>Register</button>
           </div>
 
           <form onSubmit={onAuthSubmit} className="form-grid">
@@ -191,6 +232,8 @@ function App() {
                 <input
                   value={authForm.fullName}
                   onChange={(e) => setAuthForm((p) => ({ ...p, fullName: e.target.value }))}
+                  disabled={isAuthLoading}
+                  placeholder="Your Name"
                   required
                 />
               </label>
@@ -202,6 +245,8 @@ function App() {
                 type="email"
                 value={authForm.email}
                 onChange={(e) => setAuthForm((p) => ({ ...p, email: e.target.value }))}
+                disabled={isAuthLoading}
+                placeholder="name@example.com"
                 required
               />
             </label>
@@ -212,11 +257,49 @@ function App() {
                 type="password"
                 value={authForm.password}
                 onChange={(e) => setAuthForm((p) => ({ ...p, password: e.target.value }))}
+                disabled={isAuthLoading}
+                placeholder="••••••••"
                 required
               />
             </label>
 
-            <button type="submit" className="primary">{mode === 'login' ? 'Login' : 'Create Account'}</button>
+            {mode === 'login' && (
+              <div className="quick-fill-row">
+                <span className="quick-fill-label">Test accounts:</span>
+                <button
+                  type="button"
+                  className="pill-btn"
+                  onClick={() => fillCredentials('admin@shortie.dev', 'Admin123!')}
+                  disabled={isAuthLoading}
+                >
+                  Admin
+                </button>
+                <button
+                  type="button"
+                  className="pill-btn"
+                  onClick={() => fillCredentials('demo@shortie.dev', 'Demo123!')}
+                  disabled={isAuthLoading}
+                >
+                  Demo User
+                </button>
+              </div>
+            )}
+
+            <button type="submit" className="primary" disabled={isAuthLoading}>
+              {isAuthLoading
+                ? mode === 'login'
+                  ? 'Logging in...'
+                  : 'Creating Account...'
+                : mode === 'login'
+                ? 'Login'
+                : 'Create Account'}
+            </button>
+
+            {isAuthLoading && (
+              <p className="loading-hint">
+                Connecting to server... (If waking from free-tier sleep, this may take ~20–30s)
+              </p>
+            )}
           </form>
         </section>
       ) : (
@@ -235,6 +318,7 @@ function App() {
                   value={urlForm.originalUrl}
                   onChange={(e) => setUrlForm((p) => ({ ...p, originalUrl: e.target.value }))}
                   placeholder="https://example.com"
+                  disabled={isCreatingUrl}
                   required
                 />
               </label>
@@ -244,7 +328,8 @@ function App() {
                 <input
                   value={urlForm.customAlias}
                   onChange={(e) => setUrlForm((p) => ({ ...p, customAlias: e.target.value }))}
-                  placeholder="my-job-portfolio"
+                  placeholder="my-custom-name"
+                  disabled={isCreatingUrl}
                 />
               </label>
 
@@ -254,16 +339,23 @@ function App() {
                   type="datetime-local"
                   value={urlForm.expiresAtUtc}
                   onChange={(e) => setUrlForm((p) => ({ ...p, expiresAtUtc: e.target.value }))}
+                  disabled={isCreatingUrl}
                 />
               </label>
 
-              <button type="submit" className="primary">Create</button>
+              <button type="submit" className="primary" disabled={isCreatingUrl}>
+                {isCreatingUrl ? 'Creating...' : 'Create'}
+              </button>
             </form>
           </section>
 
           <section className="panel">
             <h2>Your URLs</h2>
-            {urls.length === 0 ? <p>No URLs created yet.</p> : null}
+            {isLoadingUrls ? (
+              <p className="loading-hint">Loading your URLs...</p>
+            ) : urls.length === 0 ? (
+              <p>No URLs created yet.</p>
+            ) : null}
             <div className="cards">
               {urls.map((url) => (
                 <article key={url.id} className="card">

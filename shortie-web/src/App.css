@@ -100,6 +100,55 @@ button {
   padding: 0.6rem 0.9rem;
   cursor: pointer;
   font: inherit;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.loading-hint {
+  font-size: 0.88rem;
+  color: var(--muted);
+  font-style: italic;
+  margin: 0.5rem 0;
+  animation: pulse 1.6s infinite ease-in-out;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+
+.quick-fill-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+.quick-fill-label {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.pill-btn {
+  background: #eef7f4;
+  border: 1px solid #cce2dc;
+  border-radius: 20px;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.82rem;
+  cursor: pointer;
+  color: var(--brand);
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+
+.pill-btn:hover {
+  background: #d6eee7;
+  border-color: var(--brand);
 }
 
 button.active,

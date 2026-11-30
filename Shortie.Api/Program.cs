@@ -48,6 +48,7 @@ builder.Services
         options.Password.RequireDigit = true;
         options.Password.RequireLowercase = true;
         options.Password.RequireUppercase = true;
+        options.Password.RequireNonAlphanumeric = false;
         options.User.RequireUniqueEmail = true;
     })
     .AddEntityFrameworkStores<ApplicationDbContext>()
@@ -64,7 +65,7 @@ builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("Frontend", policy =>
+    var configureCors = (Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder policy) =>
     {
         var frontendConfig = builder.Configuration["App:FrontendUrl"];
         if (string.IsNullOrWhiteSpace(frontendConfig) || frontendConfig == "*")
@@ -83,7 +84,10 @@ builder.Services.AddCors(options =>
                 .AllowAnyHeader()
                 .AllowAnyMethod();
         }
-    });
+    };
+
+    options.AddDefaultPolicy(configureCors);
+    options.AddPolicy("Frontend", configureCors);
 });
 
 builder.Services
@@ -126,12 +130,12 @@ using (var scope = app.Services.CreateScope())
     await seeder.SeedAsync();
 }
 
+app.UseCors("Frontend");
+app.UseCors();
+
 app.UseSerilogRequestLogging();
 app.UseSwagger();
 app.UseSwaggerUI();
-
-app.UseHttpsRedirection();
-app.UseCors("Frontend");
 
 app.UseAuthentication();
 app.UseAuthorization();
