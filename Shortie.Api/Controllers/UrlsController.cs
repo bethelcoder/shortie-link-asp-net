@@ -27,6 +27,7 @@ public class UrlsController : ControllerBase
         _configuration = configuration;
     }
 
+    [Authorize(Policy = "UserOnly")]
     [HttpPost]
     public async Task<ActionResult<ShortUrlResponseDto>> Create(CreateShortUrlRequestDto request, CancellationToken cancellationToken)
     {
@@ -69,6 +70,7 @@ public class UrlsController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = shortUrl.Id }, ToResponse(shortUrl));
     }
 
+    [Authorize(Policy = "UserOnly")]
     [HttpGet]
     public async Task<ActionResult<IReadOnlyCollection<ShortUrlResponseDto>>> List(CancellationToken cancellationToken)
     {
@@ -164,8 +166,9 @@ public class UrlsController : ControllerBase
             return Unauthorized();
         }
 
+        var isAdmin = User.IsInRole(AppRoles.Admin);
         var shortUrl = await _dbContext.ShortUrls
-            .FirstOrDefaultAsync(x => x.Id == id && x.CreatedByUserId == userId, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == id && (isAdmin || x.CreatedByUserId == userId), cancellationToken);
 
         if (shortUrl is null)
         {
@@ -187,9 +190,10 @@ public class UrlsController : ControllerBase
             return Unauthorized();
         }
 
+        var isAdmin = User.IsInRole(AppRoles.Admin);
         var shortUrl = await _dbContext.ShortUrls
             .Include(x => x.ClickEvents)
-            .FirstOrDefaultAsync(x => x.Id == id && x.CreatedByUserId == userId, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == id && (isAdmin || x.CreatedByUserId == userId), cancellationToken);
 
         if (shortUrl is null)
         {
@@ -233,8 +237,9 @@ public class UrlsController : ControllerBase
             return Unauthorized();
         }
 
+        var isAdmin = User.IsInRole(AppRoles.Admin);
         var shortUrl = await _dbContext.ShortUrls
-            .FirstOrDefaultAsync(x => x.Id == id && x.CreatedByUserId == userId, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == id && (isAdmin || x.CreatedByUserId == userId), cancellationToken);
 
         if (shortUrl is null)
         {

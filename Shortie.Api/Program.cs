@@ -115,6 +115,7 @@ builder.Services
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("AdminOnly", policy => policy.RequireRole(AppRoles.Admin));
+    options.AddPolicy("UserOnly", policy => policy.RequireRole(AppRoles.User));
     options.AddPolicy("UserOrAdmin", policy => policy.RequireRole(AppRoles.User, AppRoles.Admin));
 });
 builder.Services.AddEndpointsApiExplorer();
